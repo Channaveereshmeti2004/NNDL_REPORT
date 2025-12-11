@@ -1,0 +1,128 @@
+# STEP 1: Install & Import Required Libraries
+!pip install kagglehub tensorflow matplotlib scikit-learn --quiet
+
+import kagglehub
+import os
+import matplotlib.pyplot as plt
+import numpy as np
+from sklearn.metrics import confusion_matrix, classification_report
+import seaborn as sns
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras import layers, models
+
+# STEP 2: Download Brain Tumor Dataset from Kaggle
+# Dataset: "sartajbhuvaji/brain-tumor-classification-mri"
+path = kagglehub.dataset_download("sartajbhuvaji/brain-tumor-classification-mri")
+print("✅ Dataset downloaded at:", path)
+
+# The folder contains 'Training' and 'Testing' directories
+train_dir = os.path.join(path, "Training")
+test_dir = os.path.join(path, "Testing")
+
+# STEP 3: Create ImageDataGenerators (with augmentation)
+train_datagen = ImageDataGenerator(
+    rescale=1./255,
+    rotation_range=15,
+    width_shift_range=0.1,
+    height_shift_range=0.1,
+    zoom_range=0.1,
+    shear_range=0.1,
+    horizontal_flip=True,
+    validation_split=0.2
+)
+
+test_datagen = ImageDataGenerator(rescale=1./255)
+
+# STEP 4: Load Train and Validation Data
+train_data = train_datagen.flow_from_directory(
+    train_dir,
+    target_size=(150, 150),
+    batch_size=32,
+    class_mode='binary',
+    subset='training'
+)
+
+val_data = train_datagen.flow_from_directory(
+    train_dir,
+    target_size=(150, 150),
+    batch_size=32,
+    class_mode='binary',
+    subset='validation'
+)
+
+# STEP 5: Define CNN Model
+model = models.Sequential([
+    layers.Conv2D(32, (3,3), activation='relu', input_shape=(150,150,3)),
+    layers.MaxPooling2D(2,2),
+
+    layers.Conv2D(64, (3,3), activation='relu'),
+    layers.MaxPooling2D(2,2),
+
+    layers.Conv2D(128, (3,3), activation='relu'),
+    layers.MaxPooling2D(2,2),
+
+    layers.Flatten(),
+    layers.Dense(128, activation='relu'),
+    layers.Dropout(0.5),
+    layers.Dense(1, activation='sigmoid')
+])
+
+model.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])
+model.summary()
+
+# STEP 6: Train the Model
+history = model.fit(
+    train_data,
+    validation_data=val_data,
+    epochs=15,
+    verbose=1
+)
+
+# STEP 7: Evaluate on Test Data
+test_data = test_datagen.flow_from_directory(
+    test_dir,
+    target_size=(150, 150),
+    batch_size=32,
+    class_mode='binary',
+    shuffle=False
+)
+
+test_loss, test_acc = model.evaluate(test_data, verbose=0)
+print(f"\n✅ FINAL TEST ACCURACY: {test_acc:.4f}")
+
+# STEP 8: Predictions & Confusion Matrix
+preds = (model.predict(test_data, verbose=0) > 0.5).astype(int).ravel()
+true_labels = test_data.classes
+
+cm = confusion_matrix(true_labels, preds)
+print("\nClassification Report:\n", classification_report(true_labels, preds, digits=4))
+
+# Confusion Matrix Plot
+plt.figure(figsize=(5,4))
+sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", xticklabels=test_data.class_indices, yticklabels=test_data.class_indices)
+plt.title('Confusion Matrix — Brain Tumor Classification')
+plt.xlabel('Predicted')
+plt.ylabel('True')
+plt.tight_layout()
+plt.show()
+
+# STEP 9: Accuracy & Loss Curves
+plt.figure()
+plt.plot(history.history['accuracy'], label='Train Acc')
+plt.plot(history.history['val_accuracy'], label='Val Acc')
+plt.xlabel('Epochs')
+plt.ylabel('Accuracy')
+plt.title('Training vs Validation Accuracy')
+plt.legend()
+plt.tight_layout()
+plt.show()
+
+plt.figure()
+plt.plot(history.history['loss'], label='Train Loss')
+plt.plot(history.history['val_loss'], label='Val Loss')
+plt.xlabel('Epochs')
+plt.ylabel('Loss')
+plt.title('Training vs Validation Loss')
+plt.legend()
+plt.tight_layout()
+plt.show()
